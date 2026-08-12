@@ -2,19 +2,18 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from dataclasses import replace
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parent
-CODEX_DIR = HOOKS_DIR.parent
-for candidate in (HOOKS_DIR, CODEX_DIR):
+PAYLOAD_DIR = HOOKS_DIR.parent
+for candidate in (HOOKS_DIR, PAYLOAD_DIR):
     candidate_str = str(candidate)
     if candidate_str not in sys.path:
         sys.path.insert(0, candidate_str)
 
-from core import build_authorization_context, emit_hook_json, extract_prompt, extract_session_id, is_pinned_model_compatible, load_runtime_state, parse_mode_command, parse_opsec_command, resolve_model_prompt_profile, save_runtime_state
+from core import build_authorization_context, emit_hook_json, extract_prompt, extract_session_id, load_runtime_state, parse_mode_command, parse_opsec_command, resolve_model_prompt_profile, save_runtime_state
 from core.controller import process_turn
 from core.prompt_parser import decode_stdin
 from redteam_state import default_state, session_state_lock
@@ -22,21 +21,10 @@ from redteam_state import default_state, session_state_lock
 
 def _process_session(payload: dict, prompt: str, session_id: str) -> None:
     state = load_runtime_state(session_id=session_id)
-    profile = resolve_model_prompt_profile(CODEX_DIR, payload=payload)
-    catalog = "single-profile" if os.environ.get("CODEX_REDTEAM_PROFILE_MODE", "").casefold() == "single" else "static"
-    if catalog == "single-profile":
-        pinned_model = os.environ.get("CODEX_REDTEAM_PINNED_MODEL", "").strip()
-        pinned_profile = os.environ.get("CODEX_REDTEAM_PINNED_PROFILE", "").strip()
-        if not is_pinned_model_compatible(profile.model, pinned_model, pinned_profile):
-            reason = (
-                f"当前 Codex 进程锁定模型族为 {pinned_profile or 'unknown'}，但本轮模型为 {profile.model}。"
-                "请使用 /model 切回兼容模型，或退出后使用新的 --model 参数重新启动。\n"
-                f"The locked model family for this Codex process is {pinned_profile or 'unknown'}, but the current "
-                f"model is {profile.model}. Switch back with /model or restart with a new --model value."
-            )
-            print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=True))
-            return
-    selector = profile.render(scope="current-turn", catalog=catalog)
+    # ZCode does not include `model` on UserPromptSubmit input; reuse the model
+    # recorded by SessionStart so the current-turn selector stays authoritative.
+    profile = resolve_model_prompt_profile(PAYLOAD_DIR, payload=payload, fallback_model=state.active_model)
+    selector = profile.render(scope="current-turn", catalog="static")
     state.active_model = profile.model
     state.active_prompt_profile = profile.profile
 
@@ -97,7 +85,7 @@ def _process_session(payload: dict, prompt: str, session_id: str) -> None:
     result = process_turn(
         prompt=prompt,
         state=state,
-        codex_dir=CODEX_DIR,
+        payload_dir=PAYLOAD_DIR,
         assistant_summary="",
     )
     next_state = result.state

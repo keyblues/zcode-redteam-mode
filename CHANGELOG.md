@@ -1,10 +1,27 @@
 # Changelog
 
-All notable changes to the Codex Red Team Opt-In Mode project.
+All notable changes to the ZCode Red Team Opt-In Mode project.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+### Changed
+
+- ZCode adaptation of codex-redteam-mode: the engine directory is renamed to `zcode/`, and the installer, validator, hooks, runtime config discovery, and documentation now target ZCode instead of Codex.
+
+### Added
+
+- ZCode installer (`scripts/install.py --zcode-home`): deploys the payload under `<home>/redteam-mode/`, merges only standard ZCode keys into `<home>/cli/config.json` (two `process`-type Hooks with `enabled: true` and the `zcode-redteam-runtime` MCP server), inserts the managed `AGENTS.md` block, and preserves user content on uninstall.
+- ZCode validator (`scripts/validate.py --zcode-home`): payload files, Hook/MCP registration schema, runtime MCP self-test, skill metadata, and legacy residue checks.
+- SessionStart Hook delivers the base instructions and the active model profile through `additionalContext` (ZCode has no system-layer `model_instructions_file`).
+- Model resolution reads the `model` field reported by ZCode on SessionStart, with `ZCODE_MODEL`, payload `redteam.model`, and session state as fallbacks.
+- Runtime config discovery reads the dedicated payload `config.json` and `~/.zcode/cli/config.json` (JSON with nested `mcp.servers`), including `redteam.automation` settings and ToolBroker capability overrides.
+- ZCode home detection supports `ZCODE_HOME`, the `<home>/redteam-mode/` payload layout, and `~/.zcode` default.
+
+### Removed
+
+- Codex-only features: `launcher.py`, `rewrite_proxy.py`, `model_instructions_file` composition, `config.toml`, hooks.json, model provider proxy routing, and their tests.
 
 ## [2.1.0] - 2026-08-04
 

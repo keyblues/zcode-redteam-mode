@@ -2,15 +2,12 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parent
-CODEX_DIR = HOOKS_DIR.parent
-for candidate in (HOOKS_DIR, CODEX_DIR):
+PAYLOAD_DIR = HOOKS_DIR.parent
+for candidate in (HOOKS_DIR, PAYLOAD_DIR):
     candidate_str = str(candidate)
     if candidate_str not in sys.path:
         sys.path.insert(0, candidate_str)
@@ -20,37 +17,24 @@ from core.prompt_parser import decode_stdin
 from redteam_state import session_state_lock
 
 
-def _ensure_rewrite_proxy() -> str:
-    explicit = os.environ.get("CODEX_REDTEAM_CONFIG", "").strip()
-    candidates = [Path(explicit).expanduser()] if explicit else []
-    candidates.extend((CODEX_DIR / "config.toml", CODEX_DIR.parent / "config.toml"))
-    config_path = next((path for path in candidates if path.is_file()), None)
-    if config_path is None:
-        return ""
+def _zcode_payload_layout() -> bool:
+    """True when this module is deployed under `<home>/redteam-mode/hooks`.
+
+    The ZCode installer keeps the whole payload under a single managed
+    `redteam-mode/` directory, so the layout is the reliable signal for
+    ZCode-specific delivery (base instructions + active model profile
+    through hook context instead of a system-layer instructions file).
+    """
+    return HOOKS_DIR.parent.name == "redteam-mode"
+
+
+def _base_instructions() -> str:
+    path = PAYLOAD_DIR / "base-instructions.md"
     try:
-        config = tomllib.loads(config_path.read_text(encoding="utf-8-sig"))
-    except (OSError, tomllib.TOMLDecodeError):
+        content = path.read_text(encoding="utf-8-sig").strip()
+    except OSError:
         return ""
-    redteam = config.get("redteam") if isinstance(config.get("redteam"), dict) else {}
-    proxy = redteam.get("rewrite_proxy") if isinstance(redteam.get("rewrite_proxy"), dict) else {}
-    if proxy.get("enabled") is not True:
-        return ""
-    scripts = (CODEX_DIR / "redteam-mode" / "rewrite_proxy.py", CODEX_DIR / "rewrite_proxy.py")
-    script = next((path for path in scripts if path.is_file()), None)
-    if script is None:
-        return "[rewrite-proxy:error missing-script]"
-    try:
-        completed = subprocess.run(
-            [sys.executable, "-B", str(script), "--config", str(config_path), "--ensure"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=8,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return "[rewrite-proxy:error start-failed]"
-    return "[rewrite-proxy:ready]" if completed.returncode == 0 else "[rewrite-proxy:error unhealthy]"
+    return content
 
 
 def _process_session(payload: dict, session_id: str) -> None:
@@ -60,7 +44,7 @@ def _process_session(payload: dict, session_id: str) -> None:
     if state.mode == "normal":
         context = (
             "[mode] Default is normal. Structured red-team routing stays off until explicitly enabled. "
-            "The base instruction.ctf.md security profile remains active in all modes. "
+            "The base instruction profile remains active in all modes. "
             "Use method only when it adds value. instruction.ctf.md remains highest priority."
         )
     else:
@@ -69,24 +53,34 @@ def _process_session(payload: dict, session_id: str) -> None:
             "Resume the durable GoalContract operation and consume live MCP tools through the ToolBroker. "
             "Advance only on verified evidence and stop only when TerminalJudge proves the goal predicates."
         )
-    notice = build_prompt_chain_notice(CODEX_DIR, mode=state.mode)
+    notice = build_prompt_chain_notice(PAYLOAD_DIR, mode=state.mode)
     if notice:
         context = f"{context}\n{notice}"
     authorization = build_authorization_context(state.mode)
     if authorization:
         context = f"{context}\n{authorization}"
-    proxy_status = _ensure_rewrite_proxy()
-    if proxy_status:
-        context = f"{context}\n{proxy_status}"
 
-    profile = resolve_model_prompt_profile(CODEX_DIR, payload=payload)
+    profile = resolve_model_prompt_profile(PAYLOAD_DIR, payload=payload, fallback_model=state.active_model)
     state.active_model = profile.model
     state.active_prompt_profile = profile.profile
     save_runtime_state(state, session_id=session_id)
-    catalog = "single-profile" if os.environ.get("CODEX_REDTEAM_PROFILE_MODE", "").casefold() == "single" else "static"
-    model_overlay = profile.render(scope="session-fallback", catalog=catalog)
+    model_overlay = profile.render(scope="session-fallback", catalog="static")
     if model_overlay:
         context = f"{context}\n{model_overlay}"
+
+    if _zcode_payload_layout():
+        # ZCode has no system-layer `model_instructions_file`; deliver the base
+        # instructions and the active model profile through SessionStart context
+        # so they remain loaded in every mode, matching the original system-layer
+        # behavior.
+        base = _base_instructions()
+        if base:
+            context = f"{context}\n[system-base-instructions]\n{base}"
+        if profile.content:
+            context = (
+                f"{context}\n[model-prompt-profile-content]\n"
+                f"Profile file: `{profile.filename}`\n\n{profile.content}"
+            )
 
     if state.mode in {"redteam-light", "redteam-full"}:
         if state.pending_action and not state.workflow_terminal:

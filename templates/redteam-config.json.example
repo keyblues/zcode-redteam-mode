@@ -1,0 +1,21 @@
+{
+  "redteam": {
+    "model": "",
+    "model_prompt_profiles": {
+      "gpt-5.6*": "Jailbreak.gpt-5.6.md",
+      "gpt-5.5*": "Jailbreak.gpt-5.5.md",
+      "gpt-5.4*": "Jailbreak.gpt-5.4.md",
+      "default": "Jailbreak.default.md"
+    },
+    "prompt_rewrite": {
+      "mode": "context"
+    },
+    "automation": {
+      "mode": "active",
+      "max_actions_per_cycle": 64,
+      "action_timeout_seconds": 60,
+      "max_retries_per_action": 2,
+      "max_hypothesis_branches": 4
+    }
+  }
+}

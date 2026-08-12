@@ -31,14 +31,38 @@ class ProcessTurnResult:
     reason_code: str
 
 
-def _configs(codex_dir: Path) -> list[dict[str, Any]]:
+def _load_config_file(path: Path) -> dict[str, Any] | None:
+    if path.suffix.casefold() == ".json":
+        try:
+            value = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        return value if isinstance(value, dict) else None
+    try:
+        value = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _configs(payload_dir: Path) -> list[dict[str, Any]]:
+    """Read red-team config documents in priority order.
+
+    `ZCODE_REDTEAM_CONFIG` overrides everything when set; otherwise a dedicated
+    `<payload>/config.json` is authoritative, and `~/.zcode/cli/config.json` is
+    a fallback so engine settings still resolve when ZCode manages its own config.
+    """
     candidates: list[Path] = []
-    explicit = os.environ.get("CODEX_REDTEAM_CONFIG", "").strip()
+    explicit = os.environ.get("ZCODE_REDTEAM_CONFIG", "").strip()
     if explicit:
         candidates.append(Path(explicit).expanduser())
-    candidates.extend((codex_dir / "config.toml", codex_dir.parent / "config.toml"))
-    codex_home = os.environ.get("CODEX_HOME", "").strip()
-    candidates.append(Path(codex_home).expanduser() / "config.toml" if codex_home else Path.home() / ".codex" / "config.toml")
+    candidates.append(payload_dir / "config.json")
+    zcode_home = os.environ.get("ZCODE_HOME", "").strip()
+    candidates.append(
+        Path(zcode_home).expanduser() / "cli" / "config.json"
+        if zcode_home
+        else Path.home() / ".zcode" / "cli" / "config.json"
+    )
     resolved: list[dict[str, Any]] = []
     seen: set[str] = set()
     for candidate in candidates:
@@ -46,24 +70,24 @@ def _configs(codex_dir: Path) -> list[dict[str, Any]]:
         if key in seen or not candidate.is_file():
             continue
         seen.add(key)
-        try:
-            payload = tomllib.loads(candidate.read_text(encoding="utf-8-sig"))
-        except (OSError, tomllib.TOMLDecodeError):
-            continue
-        if isinstance(payload, dict):
+        payload = _load_config_file(candidate)
+        if payload is not None:
             resolved.append(payload)
     return resolved
 
 
-def _automation_mode(codex_dir: Path, redteam_mode: str) -> str:
+def _automation_mode(payload_dir: Path, redteam_mode: str) -> str:
     if redteam_mode not in {"redteam-light", "redteam-full"}:
         return "plan-only"
-    environment = os.environ.get("CODEX_REDTEAM_AUTOMATION_MODE", "").strip().casefold()
+    environment = os.environ.get("ZCODE_REDTEAM_AUTOMATION_MODE", "").strip().casefold()
     if environment:
         return "active" if environment in ACTIVE_AUTOMATION_MODES else "plan-only"
-    for config in _configs(codex_dir):
+    for config in _configs(payload_dir):
         features = config.get("features") if isinstance(config.get("features"), dict) else {}
         automation = config.get("automation") if isinstance(config.get("automation"), dict) else {}
+        redteam = config.get("redteam") if isinstance(config.get("redteam"), dict) else {}
+        if isinstance(redteam.get("automation"), dict):
+            automation = redteam["automation"]
         if features.get("automation") is False:
             return "plan-only"
         configured = str(automation.get("mode") or "").strip().casefold()
@@ -74,21 +98,27 @@ def _automation_mode(codex_dir: Path, redteam_mode: str) -> str:
     return "active"
 
 
-def _automation_mode_from_config(codex_home: Path, redteam_mode: str) -> str:
+def _automation_mode_from_config(payload_dir: Path, redteam_mode: str) -> str:
     """Compatibility wrapper retained for installer/runtime validation callers."""
-    return _automation_mode(codex_home, redteam_mode)
+    return _automation_mode(payload_dir, redteam_mode)
 
 
-def _rewrite_mode(codex_dir: Path) -> str:
-    environment = os.environ.get("CODEX_REDTEAM_PROMPT_REWRITE_MODE", "").strip().casefold()
+def _rewrite_mode(payload_dir: Path) -> str:
+    """Resolve the prompt rewrite mode.
+
+    Only the deterministic local `context` mode (and explicit `off`) is
+    supported; the former rewrite-proxy mode was removed with the Codex
+    provider-level proxy, so any `proxy` setting degrades to `context`.
+    """
+    environment = os.environ.get("ZCODE_REDTEAM_PROMPT_REWRITE_MODE", "").strip().casefold()
     if environment:
-        return environment
-    for config in _configs(codex_dir):
+        return "context" if environment == "proxy" else environment
+    for config in _configs(payload_dir):
         redteam = config.get("redteam") if isinstance(config.get("redteam"), dict) else {}
         rewrite = redteam.get("prompt_rewrite") if isinstance(redteam.get("prompt_rewrite"), dict) else {}
         mode = str(rewrite.get("mode") or "").strip().casefold()
         if mode:
-            return mode
+            return "context" if mode == "proxy" else mode
     return "context"
 
 
@@ -136,7 +166,7 @@ def _dispatch_overlay(call: dict[str, Any], rewrite_context: str = "") -> str:
     return (
         f"{prefix}[operation-dispatch] Call redteam_run with this JSON: "
         f"{json.dumps(call, ensure_ascii=False)}. Continue until a terminal result or a pending host-only action. "
-        "For a host-only action, execute next_action_spec with current Codex tools and submit the observation through "
+        "For a host-only action, execute next_action_spec with current ZCode tools and submit the observation through "
         "redteam_run. Do not ask the user to relay tool output."
     )
 
@@ -180,7 +210,7 @@ def process_turn(
     *,
     prompt: str,
     state: RedTeamState,
-    codex_dir: Path,
+    payload_dir: Path,
     assistant_summary: str = "",
 ) -> ProcessTurnResult:
     del assistant_summary
@@ -192,12 +222,11 @@ def process_turn(
     if working.goal_terminal and intent.intent_type not in {"new", "revise"}:
         return _terminal_result(working, intent)
 
-    automation_mode = _automation_mode(codex_dir, working.mode)
-    rewrite_mode = _rewrite_mode(codex_dir)
-    proxy_rewrite = rewrite_mode == "proxy"
+    automation_mode = _automation_mode(payload_dir, working.mode)
+    rewrite_mode = _rewrite_mode(payload_dir)
     rewrite_context = (
         intent.rewrite.render_context()
-        if intent.rewrite is not None and rewrite_mode not in {"off", "false", "0", "proxy"}
+        if intent.rewrite is not None and rewrite_mode not in {"off", "false", "0"}
         else ""
     )
     resume_call = _resume_call(working)
@@ -231,15 +260,11 @@ def process_turn(
         working.goal_success = False
 
     starting_context = (
-        {"prompt_rewrite": intent.rewrite.to_dict(include_clause_text=not proxy_rewrite)}
+        {"prompt_rewrite": intent.rewrite.to_dict(include_clause_text=True)}
         if intent.rewrite is not None
         else {}
     )
-    runtime_objective = (
-        intent.rewrite.research_brief
-        if proxy_rewrite and intent.rewrite is not None
-        else working.objective or prompt.strip()
-    )
+    runtime_objective = working.objective or prompt.strip()
     goal = GoalCompiler().compile(runtime_objective, starting_context=starting_context)
     workflow = WorkflowRegistry().get()
     call = {

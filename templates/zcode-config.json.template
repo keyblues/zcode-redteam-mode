@@ -1,0 +1,59 @@
+{
+  "hooks": {
+    "enabled": true,
+    "events": {
+      "SessionStart": [
+        {
+          "hooks": [
+            {
+              "type": "process",
+              "command": "{{PYTHON}}",
+              "args": [
+                "-B",
+                "{{PAYLOAD}}/hooks/session-start-context.py"
+              ],
+              "timeoutMs": 15000,
+              "statusMessage": "Loading session mode context"
+            }
+          ]
+        }
+      ],
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "process",
+              "command": "{{PYTHON}}",
+              "args": [
+                "-B",
+                "{{PAYLOAD}}/hooks/hook-security-context-hook.py"
+              ],
+              "timeoutMs": 15000,
+              "statusMessage": "Dispatching durable red-team workflow"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "mcp": {
+    "servers": {
+      "zcode-redteam-runtime": {
+        "type": "stdio",
+        "command": "{{PYTHON}}",
+        "args": [
+          "-B",
+          "-m",
+          "runtime.mcp_server",
+          "--root",
+          "{{LOG_ROOT}}"
+        ],
+        "env": {
+          "PYTHONPATH": "{{PAYLOAD}}",
+          "ZCODE_HOME": "{{ZCODE_HOME}}"
+        },
+        "enabled": true
+      }
+    }
+  }
+}

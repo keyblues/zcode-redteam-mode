@@ -314,7 +314,7 @@ class RuntimeMcpServer:
                 result: Any = {
                     "protocolVersion": "2025-06-18",
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "codex-redteam-runtime", "version": "1"},
+                    "serverInfo": {"name": "zcode-redteam-runtime", "version": "1"},
                 }
             elif method == "ping":
                 result = {}
@@ -573,12 +573,44 @@ class RuntimeMcpServer:
         return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
+def _zcode_home() -> Path:
+    """Resolve the ZCode home for runtime defaults.
+
+    `ZCODE_HOME` is set by the installer's MCP server env; otherwise fall back to
+    the payload layout (`<home>/redteam-mode/runtime/...`) and then `~/.zcode`.
+    """
+    configured = os.environ.get("ZCODE_HOME", "").strip()
+    if configured:
+        return Path(configured).expanduser().resolve(strict=False)
+    here = Path(__file__).resolve()
+    if here.parent.parent.name == "redteam-mode":
+        return here.parent.parent.parent
+    return (Path.home() / ".zcode").resolve(strict=False)
+
+
+def _load_config_file(path: Path) -> dict[str, Any] | None:
+    if path.suffix.casefold() == ".json":
+        try:
+            value = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        return value if isinstance(value, dict) else None
+    try:
+        value = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def _default_config_paths(explicit: list[str]) -> list[Path]:
     paths = [Path(item).expanduser().resolve(strict=False) for item in explicit]
-    codex_home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")).expanduser().resolve(strict=False)
-    default = codex_home / "config.toml"
-    if default not in paths:
-        paths.append(default)
+    zcode_home = _zcode_home()
+    payload_config = zcode_home / "redteam-mode" / "config.json"
+    if payload_config not in paths:
+        paths.append(payload_config)
+    cli_config = zcode_home / "cli" / "config.json"
+    if cli_config not in paths:
+        paths.append(cli_config)
     return paths
 
 
@@ -592,11 +624,13 @@ def _runtime_settings(paths: list[Path]) -> dict[str, Any]:
     for path in paths:
         if not path.is_file():
             continue
-        try:
-            payload = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-        except (OSError, tomllib.TOMLDecodeError):
+        payload = _load_config_file(path)
+        if payload is None:
             continue
         automation = payload.get("automation") if isinstance(payload.get("automation"), Mapping) else {}
+        redteam = payload.get("redteam") if isinstance(payload.get("redteam"), Mapping) else {}
+        if isinstance(redteam.get("automation"), Mapping):
+            automation = redteam["automation"]
         if automation.get("max_actions_per_cycle") is not None:
             settings["max_actions_per_cycle"] = max(1, min(512, int(automation["max_actions_per_cycle"])))
         if automation.get("action_timeout_seconds") is not None:
@@ -610,12 +644,12 @@ def _runtime_settings(paths: list[Path]) -> dict[str, Any]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Codex red-team durable MCP runtime")
+    parser = argparse.ArgumentParser(description="ZCode red-team durable MCP runtime")
     parser.add_argument("--root", default="", help="Durable state root")
-    parser.add_argument("--config", action="append", default=[], help="Codex config.toml path")
+    parser.add_argument("--config", action="append", default=[], help="Red-team config.json path")
     arguments = parser.parse_args(argv)
-    codex_home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")).expanduser().resolve(strict=False)
-    root = Path(arguments.root).expanduser().resolve(strict=False) if arguments.root else codex_home / "redteam-mode" / "operations"
+    zcode_home = _zcode_home()
+    root = Path(arguments.root).expanduser().resolve(strict=False) if arguments.root else zcode_home / "redteam-mode" / "operations"
     config_paths = _default_config_paths(arguments.config)
     settings = _runtime_settings(config_paths)
     broker = ToolBroker()

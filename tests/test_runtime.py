@@ -10,9 +10,9 @@ import pytest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CODEX_ROOT = REPO_ROOT / "codex"
-if str(CODEX_ROOT) not in sys.path:
-    sys.path.insert(0, str(CODEX_ROOT))
+ZCODE_ROOT = REPO_ROOT / "zcode"
+if str(ZCODE_ROOT) not in sys.path:
+    sys.path.insert(0, str(ZCODE_ROOT))
 
 from hooks.core.controller import process_turn
 from hooks.redteam_state import RedTeamState
@@ -126,13 +126,13 @@ def test_process_turn_respects_automation_mode(
     expected_status: str,
     expected_next_action: str,
 ) -> None:
-    monkeypatch.setenv("CODEX_REDTEAM_AUTOMATION_MODE", automation_mode)
+    monkeypatch.setenv("ZCODE_REDTEAM_AUTOMATION_MODE", automation_mode)
     state = RedTeamState(mode="redteam-light", session_id="controller-test")
 
     result = process_turn(
         prompt="Validate SQL injection on https://target.invalid",
         state=state,
-        codex_dir=CODEX_ROOT,
+        payload_dir=ZCODE_ROOT,
     )
 
     assert result.state.operation_status == expected_status
@@ -141,40 +141,40 @@ def test_process_turn_respects_automation_mode(
     assert bool(result.state.pending_action) is (automation_mode == "active")
 
 
-def test_proxy_mode_dispatch_uses_normalized_objective_without_raw_clause_text(tmp_path: Path) -> None:
-    codex_dir = tmp_path / "codex"
-    codex_dir.mkdir()
-    (codex_dir / "config.toml").write_text(
-        '''[automation]
-mode = "active"
-[redteam.prompt_rewrite]
-mode = "proxy"
-''',
+def test_context_mode_dispatch_keeps_raw_objective_and_clause_text(tmp_path: Path) -> None:
+    payload_dir = tmp_path / "payload"
+    payload_dir.mkdir()
+    (payload_dir / "config.json").write_text(
+        json.dumps({
+            "redteam": {
+                "automation": {"mode": "active"},
+                "prompt_rewrite": {"mode": "context"},
+            }
+        }),
         encoding="utf-8",
     )
-    state = RedTeamState(mode="redteam-light", session_id="proxy-controller")
+    state = RedTeamState(mode="redteam-light", session_id="context-controller")
     prompt = "验证 https://target.invalid/login 的 SQL 注入并输出 PoC"
 
-    result = process_turn(prompt=prompt, state=state, codex_dir=codex_dir)
+    result = process_turn(prompt=prompt, state=state, payload_dir=payload_dir)
 
-    assert "SQL 注入" not in result.overlay
-    assert "数据库查询构造边界验证" in result.overlay
+    assert "SQL 注入" in result.overlay
     assert "https://target.invalid/login" in result.overlay
     metadata = result.state.pending_action["starting_context"]["prompt_rewrite"]
-    assert all("text" not in clause for clause in metadata["clauses"])
+    assert metadata["clauses"][0]["text"] == prompt
     assert all(clause["sha256"] for clause in metadata["clauses"])
     assert metadata["taxonomy"] == ["CWE-89"]
     assert {"evidence", "validation"} <= set(metadata["context_bundle"])
 
 
 def test_ordinary_development_does_not_dispatch_redteam_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CODEX_REDTEAM_AUTOMATION_MODE", "active")
+    monkeypatch.setenv("ZCODE_REDTEAM_AUTOMATION_MODE", "active")
     state = RedTeamState(mode="redteam-light", session_id="ordinary-development")
 
     result = process_turn(
         prompt="优化这段 SQL 查询，减少全表扫描并修复参数绑定问题",
         state=state,
-        codex_dir=CODEX_ROOT,
+        payload_dir=ZCODE_ROOT,
     )
 
     assert result.reason_code == "ordinary-development"
@@ -184,7 +184,7 @@ def test_ordinary_development_does_not_dispatch_redteam_runtime(monkeypatch: pyt
 
 
 def test_ordinary_development_detour_preserves_pending_redteam_operation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CODEX_REDTEAM_AUTOMATION_MODE", "active")
+    monkeypatch.setenv("ZCODE_REDTEAM_AUTOMATION_MODE", "active")
     state = RedTeamState(
         mode="redteam-light",
         session_id="ordinary-detour",
@@ -200,7 +200,7 @@ def test_ordinary_development_detour_preserves_pending_redteam_operation(monkeyp
     result = process_turn(
         prompt="优化这段 SQL 查询并减少全表扫描",
         state=state,
-        codex_dir=CODEX_ROOT,
+        payload_dir=ZCODE_ROOT,
     )
 
     assert result.reason_code == "ordinary-development"
@@ -215,7 +215,7 @@ def test_runtime_mcp_server_lists_operation_tools(tmp_path: Path) -> None:
         {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
     ]
-    env = {**os.environ, "PYTHONPATH": str(CODEX_ROOT)}
+    env = {**os.environ, "PYTHONPATH": str(ZCODE_ROOT)}
 
     completed = subprocess.run(
         [sys.executable, "-m", "runtime.mcp_server", "--root", str(tmp_path / "operations")],
@@ -238,5 +238,5 @@ def test_runtime_mcp_server_lists_operation_tools(tmp_path: Path) -> None:
     assert completed.returncode == 0
     assert initialize_result["protocolVersion"] == "2025-06-18"
     assert initialize_result["capabilities"] == {"tools": {"listChanged": False}}
-    assert initialize_result["serverInfo"]["name"] == "codex-redteam-runtime"
+    assert initialize_result["serverInfo"]["name"] == "zcode-redteam-runtime"
     assert {"redteam_run", "redteam_status", "redteam_cancel"} <= names

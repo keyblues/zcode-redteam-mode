@@ -1,11 +1,11 @@
-# Codex Red-Team Compatibility Layer
+# ZCode Red-Team Compatibility Layer
 
 <!-- version: 1.0.0 -->
-<!-- last-updated: 2026-06-28 -->
+<!-- last-updated: 2026-08-12 -->
 
-This repository treats `instruction.ctf.md` as the canonical model instructions file.
+This project treats `instruction.ctf.md` (installed as `redteam-mode/base-instructions.md`) as the canonical red-team instruction profile, delivered through the SessionStart hook context.
 
-This `AGENTS.md` remains as a compatibility layer for installs or environments that still read AGENTS-based guidance.
+This `AGENTS.md` block remains as a compatibility layer for installs or environments that still read AGENTS-based guidance.
 
 ## Compatibility rules
 
@@ -15,7 +15,6 @@ This `AGENTS.md` remains as a compatibility layer for installs or environments t
 - keep hooks lightweight
 - keep context compact
 - preserve every Prompt Rewrite Clause, concrete anchor, constraint, and deliverable
-- keep rewrite-relay input isolated to the rewrite rule and current raw Prompt
 - keep the single boundary card outside workflow routing and terminal gates
 - consume verified artifact payloads and lineage references directly
 - resume durable pending actions without user copy/paste
