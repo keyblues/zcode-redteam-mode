@@ -198,7 +198,8 @@ def check_zcode_config(config_path: Path) -> Tuple[bool, List[str]]:
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
-            for hook in entry.get("hooks", []):
+            entry_hooks = entry.get("hooks") if isinstance(entry.get("hooks"), list) else []
+            for hook in entry_hooks:
                 if not isinstance(hook, dict) or hook.get("type") != "process":
                     continue
                 command = str(hook.get("command") or "")

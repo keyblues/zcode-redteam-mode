@@ -149,8 +149,12 @@ def is_managed_hook(hook:dict)->bool:
     status=str(hook.get('statusMessage',''))
     return 'session-start-context.py' in command+args or 'hook-security-context-hook.py' in command+args or status in {SESSION_STATUS, PROMPT_STATUS}
 def _scrub_managed_hooks(config:dict)->dict:
-    hooks=config.get('hooks') if isinstance(config.get('hooks'),dict) else {}
-    events=hooks.get('events') if isinstance(hooks.get('events'),dict) else {}
+    hooks=config.get('hooks') if isinstance(config.get('hooks'),dict) else None
+    if hooks is None: return config
+    events=hooks.get('events')
+    # leave a non-dict (malformed) events value untouched instead of silently
+    # deleting the user's data; only scrub properly structured hook entries
+    if not isinstance(events,dict): return config
     cleaned_events:dict[str,list]= {}
     for event,entries in events.items():
         if not isinstance(entries,list): continue
@@ -450,6 +454,15 @@ def uninstall(repo_root:Path,zcode_home:Path,agents_home:Path,agents_file:Path,p
     recorded_merge=ownership_data.get('config_merge') if isinstance(ownership_data,dict) else None
     if isinstance(recorded_merge,dict) and isinstance(recorded_merge.get('path'),str) and recorded_merge['path'].strip():
         config_dst=normalize_path(recorded_merge['path'])
+    # likewise recover the AGENTS.md path recorded in merged_files so a
+    # project-scope install is fully cleaned even when --project-home is omitted
+    recorded_merged_files=ownership_data.get('merged_files') if isinstance(ownership_data,dict) else None
+    if isinstance(recorded_merged_files,list):
+        for raw in recorded_merged_files:
+            try: candidate=Path(str(raw))
+            except (TypeError,ValueError): continue
+            if candidate.name=='AGENTS.md':
+                agents_file=normalize_path(candidate); break
     config_plan=prepare_zcode_config_removal(config_dst,ownership_data or manifest_data)
     targets=_unique_cleanup_targets(recorded_targets + (legacy_cleanup_targets(zcode_home,agents_home) if recorded_targets else []))
     preflight_cleanup_targets(targets,'uninstall')

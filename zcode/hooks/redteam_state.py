@@ -141,11 +141,19 @@ def session_state_lock(session_id: str, *, timeout_seconds: float = 10.0) -> Ite
             except FileNotFoundError:
                 continue
             if stale:
+                removed = False
                 try:
                     lock_path.unlink()
+                    removed = True
                 except FileNotFoundError:
-                    pass
-                continue
+                    removed = True  # already gone; retry acquisition
+                except OSError:
+                    # Windows can raise PermissionError while another process
+                    # still holds the lock file open; fall through to the
+                    # live-lock wait below instead of crashing the hook.
+                    removed = False
+                if removed:
+                    continue
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"session_state_lock_timeout:{session_id}")
             time.sleep(0.01)

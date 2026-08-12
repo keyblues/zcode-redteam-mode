@@ -608,9 +608,16 @@ def _default_config_paths(explicit: list[str]) -> list[Path]:
     payload_config = zcode_home / "redteam-mode" / "config.json"
     if payload_config not in paths:
         paths.append(payload_config)
+    # Host config location depends on install scope: user scope writes
+    # <home>/cli/config.json while project scope writes <home>/config.json
+    # (see install.py:zcode_config_path). Discover both so the ToolBroker can
+    # find user-configured MCP servers regardless of install scope.
     cli_config = zcode_home / "cli" / "config.json"
     if cli_config not in paths:
         paths.append(cli_config)
+    project_config = zcode_home / "config.json"
+    if project_config not in paths:
+        paths.append(project_config)
     return paths
 
 
