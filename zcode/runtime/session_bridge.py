@@ -16,9 +16,23 @@ def _safe_session_key(session_id: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_.-]+", "_", session_id.strip())[:120]
 
 
+def _zcode_home() -> Path:
+    """Resolve the ZCode home for hook session-state synchronization.
+
+    `ZCODE_HOME` is set by the installer's MCP server env; otherwise fall back to
+    the payload layout (`<home>/redteam-mode/runtime/...`) and then `~/.zcode`.
+    """
+    configured = os.environ.get("ZCODE_HOME", "").strip()
+    if configured:
+        return Path(configured).expanduser().resolve(strict=False)
+    here = Path(__file__).resolve()
+    if here.parent.parent.name == "redteam-mode":
+        return here.parent.parent.parent
+    return (Path.home() / ".zcode").resolve(strict=False)
+
+
 def _state_path(session_id: str) -> Path:
-    codex_home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex")).expanduser().resolve(strict=False)
-    return codex_home / "redteam-mode" / "state" / "sessions" / f"{_safe_session_key(session_id)}.json"
+    return _zcode_home() / "redteam-mode" / "state" / "sessions" / f"{_safe_session_key(session_id)}.json"
 
 
 @contextmanager

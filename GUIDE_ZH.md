@@ -1,4 +1,4 @@
-# Codex-Redteam-Mode 使用向导
+# ZCode-Redteam-Mode 使用向导
 
 > 仅对于零基础用户的使用向导
 
@@ -19,17 +19,22 @@ pip install -r requirements.txt
 ```
 
 ### 项目部署
-在部署项目前，确保你的电脑中有**ChatGPT桌面端**
+在部署项目前，确保你的电脑中已安装 **ZCode** 桌面端，并完成登录。
 
 ![Step3](images/step3.png)
-
-> 建议安装**CC Switch**以管理各种第三方API：[CCswitch.io](https://www.ccswitch.io/)
 
 最后，在项目根目录输入如下命令以部署本项目
 
 ```python
 python scripts/install.py
 ```
+
+安装器会：
+- 把 Hook 脚本、持久化 MCP 运行时、工作流、prompts 与边界 Skill 部署到 `~/.zcode/redteam-mode/`
+- 在 `~/.zcode/cli/config.json` 中注册 `SessionStart` / `UserPromptSubmit` 两个 Hook 与 `zcode-redteam-runtime` MCP server
+- 在 `~/.zcode/AGENTS.md` 中插入受管指令区块
+
+部署完成后**重启 ZCode**，新建任务并输入 `redteam on` 即可开启红队模式。
 
 ## 关于使用本项目的前置知识（建议阅读）
 
@@ -43,7 +48,7 @@ python scripts/install.py
 Skill可以用于提供某些特定方向的知识、思路给AI，也可以用于对AI操作范围的限制，本项目就是Skill。
 
 #### Agent
-智能体，例如**Claude Code**、**Codex**，可以用于规划任务步骤、调用工具等。
+智能体，例如 **ZCode**、**Claude Code**、**Codex**，可以用于规划任务步骤、调用工具等。
 
 ### 渗透前须知
 

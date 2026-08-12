@@ -1,5 +1,5 @@
 from .emitter import emit_hook_json
-from .model_prompt_profiles import ModelPromptProfile, extract_model, is_pinned_model_compatible, resolve_model_prompt_profile
+from .model_prompt_profiles import ModelPromptProfile, extract_model, resolve_model_prompt_profile
 from .prompt_parser import (
     decode_stdin,
     extract_prompt,
@@ -21,7 +21,6 @@ __all__ = [
     "extract_prompt",
     "extract_session_id",
     "extract_session_start_source",
-    "is_pinned_model_compatible",
     "load_runtime_state",
     "parse_mode_command",
     "parse_opsec_command",

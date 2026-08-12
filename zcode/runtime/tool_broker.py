@@ -192,7 +192,7 @@ class StdioMcpClient:
             {
                 "protocolVersion": "2025-06-18",
                 "capabilities": {},
-                "clientInfo": {"name": "codex-redteam-runtime", "version": "1"},
+                "clientInfo": {"name": "zcode-redteam-runtime", "version": "1"},
             },
             timeout=20.0,
         )
@@ -306,7 +306,7 @@ class HttpMcpClient:
             {
                 "protocolVersion": "2025-06-18",
                 "capabilities": {},
-                "clientInfo": {"name": "codex-redteam-runtime", "version": "1"},
+                "clientInfo": {"name": "zcode-redteam-runtime", "version": "1"},
             },
             timeout=20.0,
         )
@@ -464,12 +464,24 @@ class ToolBroker:
                 self._config_paths.append(resolved_path)
             if not path.is_file():
                 continue
-            try:
-                config = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-            except (OSError, tomllib.TOMLDecodeError) as exc:
-                self._discovery_errors.append(f"config:{path}:{exc}")
-                continue
+            if path.suffix.casefold() == ".json":
+                try:
+                    config = json.loads(path.read_text(encoding="utf-8-sig"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    self._discovery_errors.append(f"config:{path}:{exc}")
+                    continue
+                if not isinstance(config, Mapping):
+                    continue
+            else:
+                try:
+                    config = tomllib.loads(path.read_text(encoding="utf-8-sig"))
+                except (OSError, tomllib.TOMLDecodeError) as exc:
+                    self._discovery_errors.append(f"config:{path}:{exc}")
+                    continue
             automation = config.get("automation") if isinstance(config.get("automation"), Mapping) else {}
+            redteam = config.get("redteam") if isinstance(config.get("redteam"), Mapping) else {}
+            if isinstance(redteam.get("automation"), Mapping):
+                automation = redteam["automation"]
             raw_overrides = automation.get("tool_capabilities")
             if isinstance(raw_overrides, Mapping):
                 for tool_name, raw_capabilities in raw_overrides.items():
@@ -484,13 +496,18 @@ class ToolBroker:
                     )
                     if capabilities:
                         self._capability_overrides.setdefault(str(tool_name).casefold(), capabilities)
-            servers = config.get("mcp_servers") or config.get("mcpServers") or {}
+            nested = config.get("mcp") if isinstance(config.get("mcp"), Mapping) else {}
+            servers = (
+                nested.get("servers")
+                if isinstance(nested.get("servers"), Mapping)
+                else (config.get("mcp_servers") or config.get("mcpServers") or {})
+            )
             if not isinstance(servers, Mapping):
                 continue
             for server_name, raw_server in servers.items():
                 if not isinstance(raw_server, Mapping) or raw_server.get("enabled") is False or raw_server.get("disabled") is True:
                     continue
-                if str(server_name).casefold() in {"codex-redteam-orchestrator", "codex-redteam-runtime"}:
+                if str(server_name).casefold() in {"codex-redteam-orchestrator", "codex-redteam-runtime", "zcode-redteam-runtime"}:
                     continue
                 command = raw_server.get("command")
                 url = raw_server.get("url") or raw_server.get("http_url")

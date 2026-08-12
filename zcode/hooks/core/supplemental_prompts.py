@@ -16,8 +16,8 @@ def build_authorization_context(mode: str) -> str:
     return AUTHORIZED_RESEARCH_CONTEXT if mode in {"redteam-light", "redteam-full"} else ""
 
 
-def build_prompt_chain_notice(codex_dir: Path, mode: str = "normal") -> str:
-    del codex_dir
+def build_prompt_chain_notice(payload_dir: Path, mode: str = "normal") -> str:
+    del payload_dir
     if mode not in {"redteam-light", "redteam-full"}:
         return ""
     return (

@@ -24,3 +24,6 @@ ENV/
 *.log
 *.tmp
 *.bak
+
+# ZCode workspace artifacts
+.zcode/

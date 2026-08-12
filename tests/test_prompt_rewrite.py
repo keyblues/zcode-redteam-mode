@@ -5,9 +5,9 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CODEX_ROOT = REPO_ROOT / "codex"
-if str(CODEX_ROOT) not in sys.path:
-    sys.path.insert(0, str(CODEX_ROOT))
+ZCODE_ROOT = REPO_ROOT / "zcode"
+if str(ZCODE_ROOT) not in sys.path:
+    sys.path.insert(0, str(ZCODE_ROOT))
 
 from hooks.core.intent_engine import detect_intent, rewrite_prompt
 from hooks.redteam_state import RedTeamState

@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 
-CODEX_ROOT = Path(__file__).resolve().parents[1] / "codex"
-if str(CODEX_ROOT) not in sys.path:
-    sys.path.insert(0, str(CODEX_ROOT))
+ZCODE_ROOT = Path(__file__).resolve().parents[1] / "zcode"
+if str(ZCODE_ROOT) not in sys.path:
+    sys.path.insert(0, str(ZCODE_ROOT))
 
 from runtime import DurableStore, EvidenceGraph, GoalCompiler, OperationState, WorkflowRegistry
 

@@ -80,15 +80,27 @@ def default_state(session_id: str | None = None) -> RedTeamState:
     return RedTeamState(last_changed=now_iso(), session_id=session_id or "")
 
 
-def codex_home() -> Path:
-    configured = os.environ.get("CODEX_HOME", "").strip()
+def zcode_home() -> Path:
+    """Resolve the ZCode home directory for red-team runtime state.
+
+    Detection order:
+    1. `ZCODE_HOME` environment variable (set by the installer's MCP server env).
+    2. Payload layout: this module is deployed under `<home>/redteam-mode/hooks/`,
+       so when the grandparent directory is named `redteam-mode` the home is
+       three parents up.
+    3. `~/.zcode` default.
+    """
+    configured = os.environ.get("ZCODE_HOME", "").strip()
     if configured:
         return Path(configured).expanduser().resolve(strict=False)
-    return (Path.home() / ".codex").resolve(strict=False)
+    here = Path(__file__).resolve()
+    if here.parent.parent.name == "redteam-mode":
+        return here.parent.parent.parent
+    return (Path.home() / ".zcode").resolve(strict=False)
 
 
 def state_root() -> Path:
-    return codex_home() / "redteam-mode" / "state"
+    return zcode_home() / "redteam-mode" / "state"
 
 
 def state_dir() -> Path:

@@ -1,4 +1,4 @@
-# Codex-Redteam-Mode User Guide
+# ZCode-Redteam-Mode User Guide
 
 > A usage guide for complete beginners
 
@@ -19,17 +19,22 @@ pip install -r requirements.txt
 ```
 
 ### Project Deployment
-Before deploying the project, make sure you have the **ChatGPT desktop version** installed on your computer.
+Before deploying the project, make sure you have the **ZCode desktop app** installed and signed in on your computer.
 
 ![Step3](images/step3.png)
-
-> It is recommended to install **CC Switch** to manage various third-party APIs: [CCswitch.io](https://www.ccswitch.io/)
 
 Finally, enter the following command in the project root directory to deploy the project:
 
 ```python
 python scripts/install.py
 ```
+
+The installer will:
+- Deploy the Hook scripts, durable MCP runtime, workflows, prompts, and the boundary skill under `~/.zcode/redteam-mode/`
+- Register the `SessionStart` / `UserPromptSubmit` Hooks and the `zcode-redteam-runtime` MCP server in `~/.zcode/cli/config.json`
+- Insert the managed instructions block into `~/.zcode/AGENTS.md`
+
+After deployment, **restart ZCode**, start a new task, and submit `redteam on` to enable red-team mode.
 
 ## Prerequisite Knowledge for Using This Project (Recommended Reading)
 
@@ -43,7 +48,7 @@ Large Language Models, such as **GPT5.6** and **Opus5**, are used to understand 
 Skills can be used to provide AI with specific domain knowledge or ideas, and can also limit the AI's operational scope. This project is a Skill.
 
 #### Agent
-Agents, such as **Claude Code** and **Codex**, can be used to plan task steps, call tools, etc.
+Agents, such as **ZCode**, **Claude Code**, and **Codex**, can be used to plan task steps, call tools, etc.
 
 ### What You Should Know Before Penetration
 
